@@ -194,6 +194,10 @@ function HostScreen({ code }: { code: string }) {
     );
   }, [joinUrl]);
 
+  useEffect(() => {
+    if ((state?.playerCount || 0) > 0) setError("");
+  }, [state?.playerCount, setError]);
+
   if (!hostToken) {
     return (
       <section className="panel">
@@ -283,7 +287,11 @@ function HostScreen({ code }: { code: string }) {
             ))}
           </div>
           <div className="actions">
-            <button className="primary" onClick={() => run("start", { mode, scope, length: 10 })}>
+            <button
+              className="primary"
+              onClick={() => run("start", { mode, scope, length: 10 })}
+              disabled={state?.status === "lobby" && (state.playerCount || 0) < 1}
+            >
               بدء الجولة
             </button>
             {state?.status === "round_end" && (
@@ -292,6 +300,11 @@ function HostScreen({ code }: { code: string }) {
               </button>
             )}
           </div>
+          {state?.status === "lobby" && (state.playerCount || 0) < 1 && (
+            <p className="muted" style={{ textAlign: "center" }}>
+              انتظر حتى يدخل عضو واحد على الأقل
+            </p>
+          )}
         </>
       ) : null}
 
