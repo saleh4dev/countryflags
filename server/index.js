@@ -159,6 +159,84 @@ export function createGame(pool) {
     };
   }
 
+  const autoTimers = new Map();
+
+  function cancelAuto(roomId) {
+    const timer = autoTimers.get(roomId);
+    if (timer) clearTimeout(timer);
+    autoTimers.delete(roomId);
+  }
+
+  function scheduleAuto(roomId, delayMs, task) {
+    cancelAuto(roomId);
+    const timer = setTimeout(() => {
+      autoTimers.delete(roomId);
+      Promise.resolve(task()).catch((err) => console.error(err));
+    }, delayMs);
+    autoTimers.set(roomId, timer);
+  }
+
+  async function beginRound(room, mode, scope, length = 10) {
+    const [[{ n: roundCount }]] = await pool.query(
+      "SELECT COUNT(*) AS n FROM rounds WHERE room_id = ?",
+      [room.id]
+    );
+    const questions = buildRound(mode, scope, length);
+    if (!questions.length) throw httpError("لا توجد أسئلة كافية لهذا النطاق");
+    const [roundResult] = await pool.query(
+      "INSERT INTO rounds (room_id, number, status) VALUES (?, ?, 'active')",
+      [room.id, roundCount + 1]
+    );
+    for (let i = 0; i < questions.length; i++) {
+      await pool.query(
+        "INSERT INTO questions (round_id, ord, payload, correct_code, revealed) VALUES (?, ?, ?, ?, 0)",
+        [roundResult.insertId, i, JSON.stringify(questions[i]), questions[i].country.code]
+      );
+    }
+    await pool.query(
+      "UPDATE rooms SET status = 'question', mode = ?, scope = ?, current_round_id = ?, current_question_ord = 0 WHERE id = ?",
+      [mode, scope, roundResult.insertId, room.id]
+    );
+  }
+
+  async function markRevealed(room) {
+    await pool.query("UPDATE questions SET revealed = 1 WHERE round_id = ? AND ord = ?", [
+      room.current_round_id,
+      room.current_question_ord,
+    ]);
+    await pool.query("UPDATE rooms SET status = 'reveal' WHERE id = ?", [room.id]);
+    scheduleAuto(room.id, 4000, async () => {
+      const current = await getRoom(room.code);
+      if (current) await advanceQuestion(current);
+    });
+  }
+
+  async function advanceQuestion(room) {
+    if (room.status !== "reveal" && room.status !== "question") return;
+    const [[{ n: total }]] = await pool.query("SELECT COUNT(*) AS n FROM questions WHERE round_id = ?", [
+      room.current_round_id,
+    ]);
+    const nextOrd = room.current_question_ord + 1;
+    if (nextOrd >= total) {
+      await pool.query("UPDATE rounds SET status = 'ended' WHERE id = ?", [room.current_round_id]);
+      await pool.query("UPDATE rooms SET status = 'round_end' WHERE id = ?", [room.id]);
+      scheduleAuto(room.id, 5000, async () => {
+        const current = await getRoom(room.code);
+        if (!current || current.status !== "round_end") return;
+        const [[{ n }]] = await pool.query("SELECT COUNT(*) AS n FROM players WHERE room_id = ?", [
+          current.id,
+        ]);
+        if (n < 1) return;
+        await beginRound(current, current.mode, current.scope, 10);
+      });
+    } else {
+      await pool.query("UPDATE rooms SET status = 'question', current_question_ord = ? WHERE id = ?", [
+        nextOrd,
+        room.id,
+      ]);
+    }
+  }
+
   return {
     async create() {
       for (let i = 0; i < 12; i++) {
@@ -211,47 +289,21 @@ export function createGame(pool) {
 
     async start({ code, hostToken, mode = "flag-to-name", scope = "popular", length = 10 }) {
       const room = await requireHost(code, hostToken);
+      cancelAuto(room.id);
       if (room.status === "question" || room.status === "reveal") throw httpError("هناك جولة جارية");
       if (room.status === "finished") throw httpError("اللعبة انتهت");
       const [[{ n }]] = await pool.query("SELECT COUNT(*) AS n FROM players WHERE room_id = ?", [
         room.id,
       ]);
       if (n < 1) throw httpError("انتظر حتى يدخل عضو واحد على الأقل");
-      const [[{ n: roundCount }]] = await pool.query(
-        "SELECT COUNT(*) AS n FROM rounds WHERE room_id = ?",
-        [room.id]
-      );
-      const questions = buildRound(mode, scope, length);
-      if (!questions.length) throw httpError("لا توجد أسئلة كافية لهذا النطاق");
-      const [roundResult] = await pool.query(
-        "INSERT INTO rounds (room_id, number, status) VALUES (?, ?, 'active')",
-        [room.id, roundCount + 1]
-      );
-      for (let i = 0; i < questions.length; i++) {
-        await pool.query(
-          "INSERT INTO questions (round_id, ord, payload, correct_code, revealed) VALUES (?, ?, ?, ?, 0)",
-          [roundResult.insertId, i, JSON.stringify(questions[i]), questions[i].country.code]
-        );
-      }
-      await pool.query(
-        "UPDATE rooms SET status = 'question', mode = ?, scope = ?, current_round_id = ?, current_question_ord = 0 WHERE id = ?",
-        [mode, scope, roundResult.insertId, room.id]
-      );
+      await beginRound(room, mode, scope, length);
       return { state: await getState(code) };
-    },
-
-    async revealQuestion(room) {
-      await pool.query("UPDATE questions SET revealed = 1 WHERE round_id = ? AND ord = ?", [
-        room.current_round_id,
-        room.current_question_ord,
-      ]);
-      await pool.query("UPDATE rooms SET status = 'reveal' WHERE id = ?", [room.id]);
     },
 
     async reveal({ code, hostToken }) {
       const room = await requireHost(code, hostToken);
       if (room.status !== "question") throw httpError("لا يوجد سؤال لكشفه");
-      await this.revealQuestion(room);
+      await markRevealed(room);
       return { state: await getState(code) };
     },
 
@@ -260,25 +312,15 @@ export function createGame(pool) {
       if (room.status !== "reveal" && room.status !== "question") {
         throw httpError("لا يمكن الانتقال الآن");
       }
-      const [[{ n: total }]] = await pool.query("SELECT COUNT(*) AS n FROM questions WHERE round_id = ?", [
-        room.current_round_id,
-      ]);
-      const nextOrd = room.current_question_ord + 1;
-      if (nextOrd >= total) {
-        await pool.query("UPDATE rounds SET status = 'ended' WHERE id = ?", [room.current_round_id]);
-        await pool.query("UPDATE rooms SET status = 'round_end' WHERE id = ?", [room.id]);
-      } else {
-        await pool.query("UPDATE rooms SET status = 'question', current_question_ord = ? WHERE id = ?", [
-          nextOrd,
-          room.id,
-        ]);
-      }
+      cancelAuto(room.id);
+      await advanceQuestion(room);
       return { state: await getState(code) };
     },
 
     async end({ code, hostToken }) {
       const room = await requireHost(code, hostToken);
       if (room.status === "finished") throw httpError("اللعبة انتهت مسبقاً");
+      cancelAuto(room.id);
       if (room.current_round_id && (room.status === "question" || room.status === "reveal")) {
         await pool.query("UPDATE rounds SET status = 'ended' WHERE id = ?", [room.current_round_id]);
       }
@@ -322,7 +364,7 @@ export function createGame(pool) {
         [question.id]
       );
       if (playerCount > 0 && answeredCount >= playerCount) {
-        await this.revealQuestion(room);
+        await markRevealed(room);
       }
       return { state: await getState(player.room_code) };
     },

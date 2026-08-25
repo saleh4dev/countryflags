@@ -300,6 +300,11 @@ function HostScreen({ code }: { code: string }) {
               </button>
             )}
           </div>
+          {state?.status === "round_end" && (
+            <p className="muted" style={{ textAlign: "center" }}>
+              الجولة التالية تبدأ تلقائياً. يمكنك إنهاء اللعبة قبل ذلك.
+            </p>
+          )}
           {state?.status === "lobby" && (state.playerCount || 0) < 1 && (
             <p className="muted" style={{ textAlign: "center" }}>
               انتظر حتى يدخل عضو واحد على الأقل
@@ -341,6 +346,13 @@ function HostScreen({ code }: { code: string }) {
               إنهاء اللعبة وإعلان الفائز
             </button>
           </div>
+          {state.status === "reveal" && (
+            <p className="muted" style={{ textAlign: "center" }}>
+              {state.question.ord + 1 >= state.question.total
+                ? "الجولة التالية تبدأ تلقائياً بعد عرض النتيجة."
+                : "الانتقال التلقائي إلى السؤال التالي."}
+            </p>
+          )}
         </>
       )}
 
@@ -476,11 +488,24 @@ function PlayScreen({ code }: { code: string }) {
               تم إرسال إجابتك. تظهر النتيجة بعد إجابة الجميع، أو عندما يكشف القائد.
             </p>
           )}
+          {state.status === "reveal" && (
+            <p className="muted" style={{ textAlign: "center" }}>
+              {state.question.ord + 1 >= state.question.total
+                ? "الجولة التالية تبدأ تلقائياً."
+                : "السؤال التالي يظهر تلقائياً."}
+            </p>
+          )}
         </>
       )}
 
       {(state?.status === "round_end" || state?.status === "finished" || state?.status === "lobby") &&
         state && <Scoreboard state={state} title={state.status === "finished" ? "الترتيب النهائي" : "النقاط"} />}
+
+      {state?.status === "round_end" && (
+        <p className="muted" style={{ textAlign: "center" }}>
+          الجولة التالية تبدأ تلقائياً.
+        </p>
+      )}
 
       {state?.status === "finished" && (
         <div className="winner">
