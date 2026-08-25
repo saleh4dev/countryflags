@@ -286,9 +286,11 @@ function HostScreen({ code }: { code: string }) {
             <button className="primary" onClick={() => run("start", { mode, scope, length: 10 })}>
               بدء الجولة
             </button>
-            <button className="ghost" onClick={endAndRestart}>
-              إنهاء اللعبة وإعلان الفائز
-            </button>
+            {state?.status === "round_end" && (
+              <button className="ghost" onClick={endAndRestart}>
+                إنهاء اللعبة وإعلان الفائز
+              </button>
+            )}
           </div>
         </>
       ) : null}
