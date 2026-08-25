@@ -273,11 +273,9 @@ function HostScreen({ code }: { code: string }) {
             <button className="primary" onClick={() => run("start", { mode, scope, length: 10 })}>
               بدء الجولة
             </button>
-            {state?.status === "round_end" && (
-              <button className="ghost" onClick={() => run("end")}>
-                إنهاء اللعبة وإعلان الفائز
-              </button>
-            )}
+            <button className="ghost" onClick={() => run("end")}>
+              إنهاء اللعبة وإعلان الفائز
+            </button>
           </div>
         </>
       ) : null}
@@ -311,6 +309,9 @@ function HostScreen({ code }: { code: string }) {
                 {state.question.ord + 1 >= state.question.total ? "إنهاء الجولة" : "السؤال التالي"}
               </button>
             )}
+            <button className="ghost" onClick={() => run("end")}>
+              إنهاء اللعبة وإعلان الفائز
+            </button>
           </div>
         </>
       )}

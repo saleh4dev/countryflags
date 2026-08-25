@@ -278,8 +278,9 @@ export function createGame(pool) {
 
     async end({ code, hostToken }) {
       const room = await requireHost(code, hostToken);
-      if (room.status === "question" || room.status === "reveal") {
-        throw httpError("أنهِ الجولة الحالية أولاً");
+      if (room.status === "finished") throw httpError("اللعبة انتهت مسبقاً");
+      if (room.current_round_id && (room.status === "question" || room.status === "reveal")) {
+        await pool.query("UPDATE rounds SET status = 'ended' WHERE id = ?", [room.current_round_id]);
       }
       await pool.query("UPDATE rooms SET status = 'finished' WHERE id = ?", [room.id]);
       return { state: await getState(code) };
