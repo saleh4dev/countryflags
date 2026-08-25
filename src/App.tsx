@@ -215,6 +215,19 @@ function HostScreen({ code }: { code: string }) {
     }
   }
 
+  async function endAndRestart() {
+    try {
+      if (state?.status !== "finished") {
+        await act("end", { hostToken });
+      }
+      const room = await createRoom();
+      localStorage.setItem(hostKey(room.code), room.hostToken);
+      go(`/host/${room.code}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "تعذر إنهاء اللعبة");
+    }
+  }
+
   return (
     <section className="panel">
       {error && <p className="flash bad">{error}</p>}
@@ -273,7 +286,7 @@ function HostScreen({ code }: { code: string }) {
             <button className="primary" onClick={() => run("start", { mode, scope, length: 10 })}>
               بدء الجولة
             </button>
-            <button className="ghost" onClick={() => run("end")}>
+            <button className="ghost" onClick={endAndRestart}>
               إنهاء اللعبة وإعلان الفائز
             </button>
           </div>
@@ -309,7 +322,7 @@ function HostScreen({ code }: { code: string }) {
                 {state.question.ord + 1 >= state.question.total ? "إنهاء الجولة" : "السؤال التالي"}
               </button>
             )}
-            <button className="ghost" onClick={() => run("end")}>
+            <button className="ghost" onClick={endAndRestart}>
               إنهاء اللعبة وإعلان الفائز
             </button>
           </div>
