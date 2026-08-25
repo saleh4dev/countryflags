@@ -240,14 +240,18 @@ export function createGame(pool) {
       return { state: await getState(code) };
     },
 
-    async reveal({ code, hostToken }) {
-      const room = await requireHost(code, hostToken);
-      if (room.status !== "question") throw httpError("لا يوجد سؤال لكشفه");
+    async revealQuestion(room) {
       await pool.query("UPDATE questions SET revealed = 1 WHERE round_id = ? AND ord = ?", [
         room.current_round_id,
         room.current_question_ord,
       ]);
       await pool.query("UPDATE rooms SET status = 'reveal' WHERE id = ?", [room.id]);
+    },
+
+    async reveal({ code, hostToken }) {
+      const room = await requireHost(code, hostToken);
+      if (room.status !== "question") throw httpError("لا يوجد سؤال لكشفه");
+      await this.revealQuestion(room);
       return { state: await getState(code) };
     },
 
@@ -307,6 +311,17 @@ export function createGame(pool) {
           points,
           player.id,
         ]);
+      }
+      const [[{ n: playerCount }]] = await pool.query(
+        "SELECT COUNT(*) AS n FROM players WHERE room_id = ?",
+        [room.id]
+      );
+      const [[{ n: answeredCount }]] = await pool.query(
+        "SELECT COUNT(*) AS n FROM answers WHERE question_id = ?",
+        [question.id]
+      );
+      if (playerCount > 0 && answeredCount >= playerCount) {
+        await this.revealQuestion(room);
       }
       return { state: await getState(player.room_code) };
     },

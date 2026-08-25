@@ -303,7 +303,7 @@ function HostScreen({ code }: { code: string }) {
           <div className="actions">
             {state.status === "question" && (
               <button className="primary" onClick={() => run("reveal")}>
-                كشف الإجابة
+                {state.answeredCount >= state.playerCount ? "كشف الإجابة" : "كشف الإجابة الآن"}
               </button>
             )}
             {state.status === "reveal" && (
@@ -444,7 +444,7 @@ function PlayScreen({ code }: { code: string }) {
           />
           {state.status === "question" && (shownPick || me?.answered) && (
             <p className="muted" style={{ textAlign: "center" }}>
-              تم إرسال إجابتك. انتظر كشف القائد.
+              تم إرسال إجابتك. تظهر النتيجة بعد إجابة الجميع، أو عندما يكشف القائد.
             </p>
           )}
         </>
