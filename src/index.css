@@ -428,6 +428,7 @@ button.logo {
   padding: 10px 14px;
   border-radius: 12px;
   background: rgba(196, 61, 61, 0.1);
+  cursor: pointer;
 }
 
 .rank {

@@ -243,7 +243,11 @@ function HostScreen({ code }: { code: string }) {
 
   return (
     <section className="panel">
-      {error && <p className="flash bad">{error}</p>}
+      {error && (
+        <p className="flash bad" onClick={() => setError("")}>
+          {error}
+        </p>
+      )}
       <div className="host-grid">
         <div className="qr-box">
           {qr ? <img src={qr} alt="باركود الدخول" /> : null}
@@ -410,7 +414,11 @@ function JoinScreen({ code }: { code: string }) {
     <section className="panel hero">
       <h2>اكتب اسمك للدخول</h2>
       <p>رمز الغرفة {code}. سيظهر اسمك للقائد ولبقية الأعضاء.</p>
-      {error && <p className="flash bad">{error}</p>}
+      {error && (
+        <p className="flash bad" onClick={() => setError("")}>
+          {error}
+        </p>
+      )}
       <input
         className="field"
         value={name}
@@ -458,7 +466,11 @@ function PlayScreen({ code }: { code: string }) {
 
   return (
     <section className="panel">
-      {error && <p className="flash bad">{error}</p>}
+      {error && (
+        <p className="flash bad" onClick={() => setError("")}>
+          {error}
+        </p>
+      )}
       <div className="meta">
         <span>{me ? me.name : `غرفة ${code}`}</span>
         <span>
@@ -556,7 +568,11 @@ export default function App() {
           </button>
         )}
       </header>
-      {error && route.view === "home" && <p className="flash bad">{error}</p>}
+      {error && route.view === "home" && (
+        <p className="flash bad" onClick={() => setError("")}>
+          {error}
+        </p>
+      )}
       {route.view === "home" && <Home onError={setError} />}
       {route.view === "host" && <HostScreen code={route.code} />}
       {route.view === "join" && <JoinScreen code={route.code} />}
