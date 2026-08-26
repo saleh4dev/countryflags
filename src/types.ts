@@ -65,5 +65,6 @@ export type RoomState = {
   playerCount: number;
   players: PlayerState[];
   question: PublicQuestion | null;
-  winner: { name: string; totalScore: number; tie?: boolean } | null;
+  winner: { name: string; totalScore: number } | null;
+  firstPlaceTied: boolean;
 };

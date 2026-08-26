@@ -198,6 +198,14 @@ function HostScreen({ code }: { code: string }) {
     if ((state?.playerCount || 0) > 0) setError("");
   }, [state?.playerCount, setError]);
 
+  useEffect(() => {
+    if (!hostToken || state?.status !== "round_end") return;
+    const timer = setTimeout(() => {
+      act("continue", { hostToken }).catch(() => {});
+    }, 5500);
+    return () => clearTimeout(timer);
+  }, [hostToken, state?.status, state?.roundNumber]);
+
   if (!hostToken) {
     return (
       <section className="panel">
@@ -222,7 +230,8 @@ function HostScreen({ code }: { code: string }) {
   async function endAndRestart() {
     try {
       if (state?.status !== "finished") {
-        await act("end", { hostToken });
+        const data = await act("end", { hostToken });
+        if (data.state && data.state.status !== "finished") return;
       }
       const room = await createRoom();
       localStorage.setItem(hostKey(room.code), room.hostToken);
@@ -287,22 +296,26 @@ function HostScreen({ code }: { code: string }) {
             ))}
           </div>
           <div className="actions">
-            <button
-              className="primary"
-              onClick={() => run("start", { mode, scope, length: 10 })}
-              disabled={state?.status === "lobby" && (state.playerCount || 0) < 1}
-            >
-              بدء الجولة
-            </button>
-            {state?.status === "round_end" && (
-              <button className="ghost" onClick={endAndRestart}>
-                إنهاء اللعبة وإعلان الفائز
+            {state?.status === "lobby" && (
+              <button
+                className="primary"
+                onClick={() => run("start", { mode, scope, length: 10 })}
+                disabled={(state.playerCount || 0) < 1}
+              >
+                بدء الجولة
+              </button>
+            )}
+            {state?.status === "round_end" && state.firstPlaceTied && (
+              <button className="primary" onClick={() => run("continue")}>
+                بدء جولة الحسم
               </button>
             )}
           </div>
           {state?.status === "round_end" && (
             <p className="muted" style={{ textAlign: "center" }}>
-              الجولة التالية تبدأ تلقائياً. يمكنك إنهاء اللعبة قبل ذلك.
+              {state.firstPlaceTied
+                ? "تعادل في الصدارة. جولة حسم حتى يفوز لاعب واحد."
+                : "يُعلن الفائز الآن."}
             </p>
           )}
           {state?.status === "lobby" && (state.playerCount || 0) < 1 && (
@@ -349,7 +362,7 @@ function HostScreen({ code }: { code: string }) {
           {state.status === "reveal" && (
             <p className="muted" style={{ textAlign: "center" }}>
               {state.question.ord + 1 >= state.question.total
-                ? "الجولة التالية تبدأ تلقائياً بعد عرض النتيجة."
+                ? "بعد النتيجة: فائز واحد يُعلن، أو جولة حسم عند التعادل."
                 : "الانتقال التلقائي إلى السؤال التالي."}
             </p>
           )}
@@ -358,9 +371,7 @@ function HostScreen({ code }: { code: string }) {
 
       {state?.status === "finished" && (
         <div className="winner">
-          <h2 className="prompt">
-            {state.winner?.tie ? "تعادل" : "الفائز"}: {state.winner?.name}
-          </h2>
+          <h2 className="prompt">الفائز: {state.winner?.name}</h2>
           <p className="muted" style={{ textAlign: "center" }}>
             {state.winner ? `${state.winner.totalScore} نقطة` : ""}
           </p>
@@ -491,7 +502,7 @@ function PlayScreen({ code }: { code: string }) {
           {state.status === "reveal" && (
             <p className="muted" style={{ textAlign: "center" }}>
               {state.question.ord + 1 >= state.question.total
-                ? "الجولة التالية تبدأ تلقائياً."
+                ? "بعد النتيجة: فائز واحد يُعلن، أو جولة حسم عند التعادل."
                 : "السؤال التالي يظهر تلقائياً."}
             </p>
           )}
@@ -503,15 +514,15 @@ function PlayScreen({ code }: { code: string }) {
 
       {state?.status === "round_end" && (
         <p className="muted" style={{ textAlign: "center" }}>
-          الجولة التالية تبدأ تلقائياً.
+          {state.firstPlaceTied
+            ? "تعادل في الصدارة. جولة حسم حتى يفوز لاعب واحد."
+            : "يُعلن الفائز الآن."}
         </p>
       )}
 
       {state?.status === "finished" && (
         <div className="winner">
-          <h2 className="prompt">
-            {state.winner?.tie ? "تعادل" : "الفائز"}: {state.winner?.name}
-          </h2>
+          <h2 className="prompt">الفائز: {state.winner?.name}</h2>
         </div>
       )}
     </section>

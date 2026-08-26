@@ -134,13 +134,10 @@ export function createGame(pool) {
     }));
 
     let winner = null;
+    const firstPlaceTied =
+      ranked.length > 1 && Number(ranked[0].totalScore) === Number(ranked[1].totalScore);
     if (room.status === "finished" && ranked.length) {
-      const top = ranked[0].totalScore;
-      const tops = ranked.filter((p) => p.totalScore === top);
-      winner =
-        tops.length === 1
-          ? tops[0]
-          : { name: tops.map((p) => p.name).join(" و "), totalScore: top, tie: true };
+      if (!firstPlaceTied) winner = ranked[0];
     }
 
     return {
@@ -156,6 +153,7 @@ export function createGame(pool) {
       players: ranked,
       question: current,
       winner,
+      firstPlaceTied,
     };
   }
 
@@ -199,6 +197,29 @@ export function createGame(pool) {
     );
   }
 
+  async function uniqueLeader(roomId) {
+    const [players] = await pool.query(
+      "SELECT id, name, total_score FROM players WHERE room_id = ? ORDER BY total_score DESC, created_at ASC, id ASC",
+      [roomId]
+    );
+    if (!players.length) return null;
+    if (players.length === 1) return players[0];
+    if (Number(players[0].total_score) > Number(players[1].total_score)) return players[0];
+    return null;
+  }
+
+  async function continueAfterRound(room) {
+    if (room.status !== "round_end") return;
+    const [[{ n }]] = await pool.query("SELECT COUNT(*) AS n FROM players WHERE room_id = ?", [room.id]);
+    if (n < 1) return;
+    const leader = await uniqueLeader(room.id);
+    if (leader) {
+      await pool.query("UPDATE rooms SET status = 'finished' WHERE id = ?", [room.id]);
+      return;
+    }
+    await beginRound(room, room.mode, room.scope, 1);
+  }
+
   async function markRevealed(room) {
     await pool.query("UPDATE questions SET revealed = 1 WHERE round_id = ? AND ord = ?", [
       room.current_round_id,
@@ -222,12 +243,7 @@ export function createGame(pool) {
       await pool.query("UPDATE rooms SET status = 'round_end' WHERE id = ?", [room.id]);
       scheduleAuto(room.id, 5000, async () => {
         const current = await getRoom(room.code);
-        if (!current || current.status !== "round_end") return;
-        const [[{ n }]] = await pool.query("SELECT COUNT(*) AS n FROM players WHERE room_id = ?", [
-          current.id,
-        ]);
-        if (n < 1) return;
-        await beginRound(current, current.mode, current.scope, 10);
+        if (current) await continueAfterRound(current);
       });
     } else {
       await pool.query("UPDATE rooms SET status = 'question', current_question_ord = ? WHERE id = ?", [
@@ -321,10 +337,24 @@ export function createGame(pool) {
       const room = await requireHost(code, hostToken);
       if (room.status === "finished") throw httpError("اللعبة انتهت مسبقاً");
       cancelAuto(room.id);
-      if (room.current_round_id && (room.status === "question" || room.status === "reveal")) {
-        await pool.query("UPDATE rounds SET status = 'ended' WHERE id = ?", [room.current_round_id]);
+      if (room.status === "lobby") {
+        await pool.query("UPDATE rooms SET status = 'finished' WHERE id = ?", [room.id]);
+        return { state: await getState(code) };
       }
-      await pool.query("UPDATE rooms SET status = 'finished' WHERE id = ?", [room.id]);
+      if (room.status === "question" || room.status === "reveal") {
+        await pool.query("UPDATE rounds SET status = 'ended' WHERE id = ?", [room.current_round_id]);
+        await pool.query("UPDATE rooms SET status = 'round_end' WHERE id = ?", [room.id]);
+      }
+      const current = await getRoom(code);
+      if (current) await continueAfterRound(current);
+      return { state: await getState(code) };
+    },
+
+    async continue({ code, hostToken }) {
+      const room = await requireHost(code, hostToken);
+      if (room.status !== "round_end") throw httpError("لا يمكن المتابعة الآن");
+      cancelAuto(room.id);
+      await continueAfterRound(room);
       return { state: await getState(code) };
     },
 
@@ -377,7 +407,7 @@ app.use(express.json());
 const pool = createPool();
 const game = createGame(pool);
 
-const actions = ["create", "join", "state", "start", "reveal", "next", "end", "answer"];
+const actions = ["create", "join", "state", "start", "reveal", "next", "end", "continue", "answer"];
 
 app.post("/api", async (req, res) => {
   try {
