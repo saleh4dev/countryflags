@@ -5,34 +5,37 @@ function apiUrl() {
   return "/api";
 }
 
-function friendlyError(err: unknown) {
-  const msg = err instanceof Error ? err.message : "";
-  if (/failed to fetch|networkerror|load failed|network request failed/i.test(msg)) {
+export function friendlyError(err: unknown) {
+  const msg = err instanceof Error ? err.message : String(err || "");
+  if (
+    /failed to fetch|networkerror|load failed|network request failed|internet connection|offline|aborted|cancelled|timeout/i.test(
+      msg
+    )
+  ) {
     return "تعذر الاتصال. تحقق من الشبكة ثم أعد المحاولة.";
   }
   return msg || "تعذر الاتصال";
 }
 
 async function api<T>(action: string, body: object = {}): Promise<T> {
-  let res: Response;
   try {
-    res = await fetch(apiUrl(), {
+    const res = await fetch(apiUrl(), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, ...body }),
     });
+    const text = await res.text();
+    let data: { error?: string } = {};
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      throw new Error("تعذر الاتصال بالخادم");
+    }
+    if (!res.ok || data.error) throw new Error(data.error || "تعذر تنفيذ الطلب");
+    return data as T;
   } catch (err) {
     throw new Error(friendlyError(err));
   }
-  const text = await res.text();
-  let data: { error?: string } = {};
-  try {
-    data = text ? JSON.parse(text) : {};
-  } catch {
-    throw new Error("تعذر الاتصال بالخادم");
-  }
-  if (!res.ok || data.error) throw new Error(data.error || "تعذر تنفيذ الطلب");
-  return data as T;
 }
 
 export function useRoom(code: string | null) {
@@ -84,6 +87,12 @@ export function useRoom(code: string | null) {
     }
     return data;
   }
+
+  useEffect(() => {
+    if (!error) return;
+    const hide = window.setTimeout(() => setError(""), 4000);
+    return () => window.clearTimeout(hide);
+  }, [error]);
 
   return { state, error, setError, act };
 }

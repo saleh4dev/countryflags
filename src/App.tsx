@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Flag } from "./Flag";
 import { MODES, SCOPES } from "./constants";
-import { createRoom, joinRoom, useRoom } from "./api";
+import { createRoom, friendlyError, joinRoom, useRoom } from "./api";
 import type { Mode, PublicQuestion, RoomState, Scope } from "./types";
 
 type Route =
@@ -136,7 +136,7 @@ function Home({ onError }: { onError: (msg: string) => void }) {
       localStorage.setItem(hostKey(room.code), room.hostToken);
       go(`/host/${room.code}`);
     } catch (err) {
-      onError(err instanceof Error ? err.message : "تعذر إنشاء الغرفة");
+      onError(friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -223,7 +223,7 @@ function HostScreen({ code }: { code: string }) {
     try {
       await act(action, { hostToken, ...extra });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "تعذر تنفيذ الأمر");
+      setError(friendlyError(err));
     }
   }
 
@@ -237,7 +237,7 @@ function HostScreen({ code }: { code: string }) {
       localStorage.setItem(hostKey(room.code), room.hostToken);
       go(`/host/${room.code}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "تعذر إنهاء اللعبة");
+      setError(friendlyError(err));
     }
   }
 
@@ -395,6 +395,12 @@ function JoinScreen({ code }: { code: string }) {
     if (existing) go(`/play/${code}`);
   }, [code, existing]);
 
+  useEffect(() => {
+    if (!error) return;
+    const hide = window.setTimeout(() => setError(""), 4000);
+    return () => window.clearTimeout(hide);
+  }, [error]);
+
   async function submit() {
     setBusy(true);
     setError("");
@@ -404,7 +410,7 @@ function JoinScreen({ code }: { code: string }) {
       localStorage.setItem(playerIdKey(joined.code), String(joined.playerId));
       go(`/play/${joined.code}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "تعذر الدخول");
+      setError(friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -458,7 +464,7 @@ function PlayScreen({ code }: { code: string }) {
       await act("answer", { playerToken, pickedCode: optionCode });
     } catch (err) {
       setLocalPick(null);
-      setError(err instanceof Error ? err.message : "تعذر إرسال الإجابة");
+      setError(friendlyError(err));
     }
   }
 
